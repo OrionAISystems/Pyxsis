@@ -3163,7 +3163,7 @@ dependencies = [
 
 [[package]]
 name = "pyxsis"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "fs2",
  "pyxsis-core",
@@ -3178,7 +3178,7 @@ dependencies = [
 
 [[package]]
 name = "pyxsis-cli"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -3191,7 +3191,7 @@ dependencies = [
 
 [[package]]
 name = "pyxsis-core"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "cpal",

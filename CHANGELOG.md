@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 — 2026-11-29
+
+- Annotate saved screenshots from Recent captures or the tray with arrows, rectangles, freehand strokes, and text. The editor includes zoom and undo/redo.
+- Copy the annotated image to the clipboard or save a full-resolution PNG copy while preserving the original.
+- Use `pyxsis-cli annotate` to apply a versioned JSON markup file to a PNG without opening the app.
+
 ## 0.4.0 — 2026-10-15
 
 - Freeze the desktop before native region selection and save the selected frozen pixels, preserving open tray menus and other transient content.
