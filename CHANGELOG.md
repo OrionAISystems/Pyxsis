@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1 — 2026-12-01
+
+- Add screenshot capture and annotation on Plasma Wayland, with Print Screen opening the capture picker.
+- Publish a native x86-64 Arch package containing Pyxsis and its CLI. Screen recording remains Windows-only.
+
 ## 0.5.0 — 2026-11-29
 
 - Annotate saved screenshots from Recent captures or the tray with arrows, rectangles, freehand strokes, and text. The editor includes zoom and undo/redo.
