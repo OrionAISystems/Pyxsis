@@ -39,6 +39,7 @@ type Snapshot = {
   recording: Session | null;
   shortcut_error?: string | null;
   start_with_windows: boolean;
+  wayland: boolean;
 };
 const preview = !isTauri();
 let appVersion: string | null = preview ? previewVersion : null;
@@ -54,6 +55,7 @@ let state: Snapshot = {
     fps: 30,
   },
   start_with_windows: false,
+  wayland: false,
   history: [],
   recording: null,
 };
@@ -253,11 +255,15 @@ function render() {
     const data = new FormData(event.currentTarget as HTMLFormElement);
     const preferences: Preferences = {
       capture_root: String(data.get('capture_root')).trim(),
-      screenshot_shortcut: String(data.get('screenshot_shortcut')).trim(),
-      recording_shortcut: String(data.get('recording_shortcut')).trim(),
+      screenshot_shortcut: String(
+        data.get('screenshot_shortcut') ?? state.preferences.screenshot_shortcut,
+      ).trim(),
+      recording_shortcut: String(
+        data.get('recording_shortcut') ?? state.preferences.recording_shortcut,
+      ).trim(),
       copy_to_clipboard: data.has('copy_to_clipboard'),
-      system_audio: data.has('system_audio'),
-      fps: Number(data.get('fps')),
+      system_audio: state.wayland ? state.preferences.system_audio : data.has('system_audio'),
+      fps: Number(data.get('fps') ?? state.preferences.fps),
     };
     action(async () => {
       await invoke('save_preferences', { preferences });
@@ -299,7 +305,7 @@ function render() {
 }
 function captureView() {
   return `${active() ? `<section class="recording-banner" aria-live="polite"><span class="live-dot"></span><div><strong>${state.recording!.state === 'finalizing' ? 'Finalizing recording…' : 'Recording in progress'}</strong><p>${state.recording!.system_audio ? 'System audio included' : 'Video only'} · <span id="elapsed">${Math.max(0, Math.floor((Date.now() - state.recording!.started_at) / 1000))}s</span> · stops automatically after 5 minutes</p></div><button class="button" id="stop-recording" ${busy || preview ? 'disabled' : ''}>${icon('stop')}Stop & save</button></section>` : ''}
-    <section class="capture-stage"><div class="stage-crosshair">${icon('capture')}</div><p class="eyebrow">SCREENSHOT OR RECORDING</p><h2>Capture a screen area.</h2><p class="stage-description">Choose an area of your screen.<br>We’ll take care of the pixels.</p><div class="capture-actions"><button class="button primary" data-capture="screenshot" ${busy || preview ? 'disabled' : ''}>${icon('capture')}Take screenshot</button><button class="button secondary" data-capture="recording" ${busy || preview || active() ? 'disabled' : ''}>${icon('record')}Record an area</button></div><div class="shortcut-row"><span>${keys(state.preferences.screenshot_shortcut)}<small>Screenshot</small></span><span>${keys(state.preferences.recording_shortcut)}<small>Record / stop</small></span></div>${preview ? '<p class="preview-hint">Open the desktop app to capture your screen.</p>' : ''}</section>
+    <section class="capture-stage"><div class="stage-crosshair">${icon('capture')}</div><p class="eyebrow">${state.wayland ? 'SCREENSHOT' : 'SCREENSHOT OR RECORDING'}</p><h2>${state.wayland ? 'Take a screenshot.' : 'Capture a screen area.'}</h2><p class="stage-description">${state.wayland ? 'Choose what to capture in the Plasma screenshot dialog.' : 'Choose an area of your screen.<br>We’ll take care of the pixels.'}</p><div class="capture-actions"><button class="button primary" data-capture="screenshot" ${busy || preview ? 'disabled' : ''}>${icon('capture')}Take screenshot</button>${state.wayland ? '<span class="muted">Screen recording is unavailable on Wayland.</span>' : `<button class="button secondary" data-capture="recording" ${busy || preview || active() ? 'disabled' : ''}>${icon('record')}Record an area</button>`}</div>${state.wayland ? '' : `<div class="shortcut-row"><span>${keys(state.preferences.screenshot_shortcut)}<small>Screenshot</small></span><span>${keys(state.preferences.recording_shortcut)}<small>Record / stop</small></span></div>`}${preview ? '<p class="preview-hint">Open the desktop app to capture your screen.</p>' : ''}</section>
     <section class="history"><div class="section-heading"><h2>Recent captures</h2><span>${state.history.length} saved</span></div>${
       state.history.length
         ? `<div class="capture-list">${state.history
@@ -314,24 +320,39 @@ function captureView() {
 }
 function settingsView() {
   const p = state.preferences;
+  if (state.wayland) {
+    return `<form id="settings-form"><section class="settings-section"><h2>Save location</h2><label for="capture-root">Capture folder</label><input id="capture-root" name="capture_root" value="${esc(p.capture_root)}" required/><div class="folder-preview">${icon('folder')}<span>Pictures / PNG screenshots</span></div></section><section class="settings-section"><h2>Clipboard</h2><label class="toggle"><span><strong>Copy screenshots to clipboard</strong><small>A PNG is also saved to your capture folder.</small></span><input type="checkbox" name="copy_to_clipboard" ${p.copy_to_clipboard ? 'checked' : ''}/></label></section><button class="button primary" type="submit" ${busy ? 'disabled' : ''}>${icon('check')}Save settings</button></form><section class="settings-section"><h2>Plasma integration</h2><p>Bind <code>pyxsis --screenshot</code> in Plasma Shortcuts. Set <code>pyxsis --background</code> in Plasma Autostart to start in the tray.</p></section>`;
+  }
   return `<section class="settings-section"><h2>Windows startup</h2><label class="toggle"><span><strong>Start with Windows</strong><small>Launch quietly in the tray when you sign in. Applies immediately. Windows Startup apps can override this setting.</small></span><input id="start-with-windows" type="checkbox" ${state.start_with_windows ? 'checked' : ''} ${busy || preview ? 'disabled' : ''}/></label></section><form id="settings-form"><section class="settings-section"><h2>Save location</h2><p>Your capture root contains separate Pictures and Recordings folders.</p><label for="capture-root">Capture folder</label><input id="capture-root" name="capture_root" value="${esc(p.capture_root)}" required ${preview ? 'disabled' : ''}/><div class="folder-preview">${icon('folder')}<span>Pictures / PNG screenshots<br>Recordings / MP4 videos</span></div></section><section class="settings-section"><h2>Capture preferences</h2><label class="toggle"><span><strong>Copy screenshots to clipboard</strong><small>A PNG is always saved, too.</small></span><input type="checkbox" name="copy_to_clipboard" ${p.copy_to_clipboard ? 'checked' : ''}/></label><label class="toggle"><span><strong>Include system audio in recordings</strong><small>Records your default playback device. Microphone stays off.</small></span><input type="checkbox" name="system_audio" ${p.system_audio ? 'checked' : ''}/></label><label for="fps">Recording frame rate</label><select name="fps" id="fps">${[15, 30, 60].map((fps) => `<option value="${fps}" ${p.fps === fps ? 'selected' : ''}>${fps} FPS</option>`).join('')}</select></section><section class="settings-section"><h2>Keyboard shortcuts</h2><p>Use modifiers such as Super, Ctrl, Alt, and Shift. Shortcuts are checked before saving.</p><div class="field-pair"><label>Screenshot<input name="screenshot_shortcut" value="${esc(p.screenshot_shortcut)}" required/></label><label>Record / stop<input name="recording_shortcut" value="${esc(p.recording_shortcut)}" required/></label></div><p class="muted">Win + Shift + S remains managed by Windows. See the README for replacement options.</p></section><button class="button primary" type="submit" ${busy || preview ? 'disabled' : ''}>${icon('check')}Save settings</button></form><section class="settings-section updates"><div><h2>Updates</h2><p>${versionLabel()} · Signed updates from the public Pyxsis repository.</p></div><button class="button secondary" id="check-update" ${busy || preview ? 'disabled' : ''}>Check for updates</button>${update ? `<button class="button primary" id="install-update" ${active() || busy ? 'disabled' : ''}>Install ${esc(update.version)}</button>` : ''}</section>`;
 }
 function agentsView() {
-  const commands = [
-    ['Discover your desktop', 'pyxsis-cli targets'],
-    ['Capture a monitor', 'pyxsis-cli capture --monitor 1 --output screenshot.png'],
-    [
-      'Capture a precise region',
-      'pyxsis-cli capture --region 100,100,1280,720 --output region.png',
-    ],
-    ['Start a short recording', 'pyxsis-cli record start --monitor 1 --system-audio --duration 15'],
-    [
-      'Annotate a screenshot',
-      'pyxsis-cli annotate --input screenshot.png --spec annotations.json --output feedback.png',
-    ],
-    ['Finalize the recording', 'pyxsis-cli record stop'],
-  ];
-  return `<section class="agent-intro"><span class="agent-symbol">${icon('agent')}</span><h2>Capture from<br>the command line.</h2><p>Use Pyxsis from a terminal or an agent. Commands return JSON with local artifact paths, dimensions, and session state.</p></section><div class="command-list">${commands.map(([label, command]) => `<section><h3>${label}</h3><div class="command"><code>${esc(command)}</code><button class="button subtle" data-copy="${esc(command)}" aria-label="Copy ${esc(label.toLowerCase())}">Copy</button></div></section>`).join('')}</div><p class="agent-note">Coordinates are physical desktop pixels. Window capture uses visible pixels and can include overlapping windows. No server or network listener is started.</p>`;
+  const commands = state.wayland
+    ? [
+        ['Open the screenshot picker', 'pyxsis-cli capture --select --output screenshot.png'],
+        [
+          'Annotate a screenshot',
+          'pyxsis-cli annotate --input screenshot.png --spec annotations.json --output feedback.png',
+        ],
+        ['Read settings and history', 'pyxsis-cli info'],
+      ]
+    : [
+        ['Discover your desktop', 'pyxsis-cli targets'],
+        ['Capture a monitor', 'pyxsis-cli capture --monitor 1 --output screenshot.png'],
+        [
+          'Capture a precise region',
+          'pyxsis-cli capture --region 100,100,1280,720 --output region.png',
+        ],
+        [
+          'Start a short recording',
+          'pyxsis-cli record start --monitor 1 --system-audio --duration 15',
+        ],
+        [
+          'Annotate a screenshot',
+          'pyxsis-cli annotate --input screenshot.png --spec annotations.json --output feedback.png',
+        ],
+        ['Finalize the recording', 'pyxsis-cli record stop'],
+      ];
+  return `<section class="agent-intro"><span class="agent-symbol">${icon('agent')}</span><h2>Capture from<br>the command line.</h2><p>Use Pyxsis from a terminal or an agent. Commands return JSON with local artifact paths, dimensions, and session state.</p></section><div class="command-list">${commands.map(([label, command]) => `<section><h3>${label}</h3><div class="command"><code>${esc(command)}</code><button class="button subtle" data-copy="${esc(command)}" aria-label="Copy ${esc(label.toLowerCase())}">Copy</button></div></section>`).join('')}</div><p class="agent-note">${state.wayland ? 'Plasma asks you to choose what to capture. Results use image-pixel coordinates.' : 'Coordinates are physical desktop pixels. Window capture uses visible pixels and can include overlapping windows. No server or network listener is started.'}</p>`;
 }
 render();
 if (!preview) {

@@ -9,6 +9,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, LazyLock},
 };
+#[cfg(windows)]
 use windows_sys::Win32::Foundation::HWND;
 
 const MAX_SPEC_BYTES: usize = 512 * 1024;
@@ -332,6 +333,7 @@ impl AnnotatedImage {
         })
     }
 
+    #[cfg(windows)]
     pub fn copy_to_clipboard(&self, owner: isize) -> Result<()> {
         let stride = self.width as usize * 4;
         let mut dib = Vec::with_capacity(self.rgba.len());
@@ -347,6 +349,13 @@ impl AnnotatedImage {
             height: self.height,
         };
         crate::desktop::copy_bitmap(&dib, region, owner as HWND)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn copy_to_clipboard(&self, _owner: isize) -> Result<()> {
+        let mut png = tempfile::tempfile()?;
+        self.write_png(&mut png)?;
+        crate::desktop::copy_png(png)
     }
 
     fn write_png(&self, output: impl Write) -> Result<()> {

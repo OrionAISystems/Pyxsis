@@ -1,7 +1,11 @@
 pub mod annotation;
+#[cfg_attr(target_os = "linux", path = "desktop_linux.rs")]
 pub mod desktop;
+#[cfg(windows)]
 mod encoder;
+#[cfg_attr(target_os = "linux", path = "recording_linux.rs")]
 pub mod recording;
+#[cfg(windows)]
 pub mod startup;
 pub mod store;
 

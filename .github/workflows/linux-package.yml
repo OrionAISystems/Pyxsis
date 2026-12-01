@@ -1,0 +1,23 @@
+name: Build Pyxsis Arch Linux package
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build native x86-64 package
+        run: bash packaging/arch/build.sh dist-arch
+      - name: Store verified package and checksum
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pyxsis-arch-x86_64
+          path: dist-arch/*
+          if-no-files-found: error

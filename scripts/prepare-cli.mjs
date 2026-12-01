@@ -7,6 +7,7 @@ const result = spawnSync(
   { stdio: 'inherit' },
 );
 if (result.status !== 0) process.exit(result.status ?? 1);
+if (process.platform === 'linux') process.exit(0);
 mkdirSync('src-tauri/binaries', { recursive: true });
 copyFileSync(
   `target/${release ? 'release' : 'debug'}/pyxsis-cli.exe`,

@@ -1,5 +1,6 @@
 //! Opt-in hardware test. Captures only this test's opaque, topmost color fixture.
 //! Run: cargo test -p pyxsis-cli --test live_capture -- --ignored --nocapture
+#![cfg(windows)]
 use pyxsis_core::{desktop, store};
 use std::{
     path::Path,

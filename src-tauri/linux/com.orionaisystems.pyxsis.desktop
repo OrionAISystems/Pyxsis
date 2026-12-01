@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Pyxsis
+Comment=Capture and annotate screenshots
+Exec=pyxsis
+Icon=com.orionaisystems.pyxsis
+Terminal=false
+Categories=Graphics;
+Actions=Screenshot;
+
+[Desktop Action Screenshot]
+Name=Take a screenshot
+Exec=pyxsis --screenshot
+X-KDE-Shortcuts=Print

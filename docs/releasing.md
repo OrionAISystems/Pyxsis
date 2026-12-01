@@ -5,8 +5,13 @@ Pyxsis uses one public repository for source, installers, and updater metadata. 
 1. Update the version in `package.json`, the three crate manifests, and `src-tauri/tauri.conf.json`; refresh lockfiles. Update the changelog.
 2. Run frontend build, `cargo fmt --all --check`, workspace tests, Clippy, and `npm run verify:release`. After building the installer, run `npm run test:installer-hooks` to check remembered QA defaults, custom folders, explicit `/D` overrides, and hook compilation without replacing an installed app. Run the opt-in synthetic-window hardware test on an interactive Windows session for capture changes. Inspect the native rendered app, installer capture-folder page, shortcut collision behavior, and signed update path when affected.
 3. Ensure `TAURI_SIGNING_PRIVATE_KEY` exists as a repository Actions secret. Its public key must match the updater configuration. Never check a private key into source or attach it to a release. Keep an independent protected backup; key loss prevents the installed updater from trusting a new key.
-4. Commit/push only when authorized, then tag that verified commit as `vX.Y.Z`. The tag triggers `.github/workflows/release.yml` on Windows. It validates versions/source, builds the installer and CLI, verifies the minisign artifact signature plus tamper rejection, then publishes a draft's complete artifacts.
-5. Confirm release assets include the NSIS installer, its `.sig`, standalone CLI, `SHA256SUMS.txt`, and `latest.json`. Run `node scripts/verify-release.mjs --public` to fetch the public updater feed and installer and verify the signature against the embedded public key.
+4. Commit and push when authorized, then tag the verified commit as `vX.Y.Z`. The release workflow builds and installs the x86-64 Arch package in an isolated Arch container. The Windows job builds the signed installer and standalone CLI and validates the Linux checksum before publishing the complete draft.
+5. Confirm the release includes the NSIS installer, its `.sig`, the standalone Windows CLI, `SHA256SUMS.txt`, `latest.json`, and the Arch package with its `.sha256` file. The workflow downloads and verifies the public Arch package. Run `node scripts/verify-release.mjs --public` to verify the Windows updater feed and installer against the embedded public key.
+
+Arch users install the `pyxsis-<version>-1-x86_64.pkg.tar.zst` asset with
+`pacman -U` after checking its accompanying `.sha256` file. The package
+includes both Pyxsis and `pyxsis-cli`. Run **Build Pyxsis Arch Linux package**
+manually in Actions for a package from a branch without publishing a release.
 
 Local release preparation:
 

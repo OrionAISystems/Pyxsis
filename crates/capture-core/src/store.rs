@@ -23,7 +23,7 @@ impl Default for Preferences {
             .and_then(|d| d.picture_dir().map(Path::to_path_buf))
             .unwrap_or_else(|| {
                 BaseDirs::new()
-                    .expect("Windows user directory")
+                    .expect("user directory")
                     .home_dir()
                     .join("Pictures")
             });
@@ -39,7 +39,7 @@ impl Default for Preferences {
 }
 pub fn data_dir() -> PathBuf {
     BaseDirs::new()
-        .expect("Windows user directory")
+        .expect("user directory")
         .data_local_dir()
         .join("Pyxsis")
 }
@@ -69,10 +69,12 @@ pub fn preferences() -> Result<Preferences> {
     if path.exists() {
         return Ok(serde_json::from_slice(&fs::read(path)?)?);
     }
-    let mut prefs = Preferences::default();
-    if let Some(root) = crate::desktop::installer_capture_root() {
-        prefs.capture_root = root;
-    }
+    let prefs = Preferences::default();
+    #[cfg(windows)]
+    let prefs = Preferences {
+        capture_root: crate::desktop::installer_capture_root().unwrap_or(prefs.capture_root),
+        ..prefs
+    };
     save_preferences(&prefs)?;
     Ok(prefs)
 }
@@ -88,6 +90,7 @@ pub fn save_preferences(prefs: &Preferences) -> Result<()> {
     fs::create_dir_all(prefs.capture_root.join("Recordings"))
         .context("Cannot create recording folder")?;
     atomic_json(&data_dir().join("preferences.json"), prefs)?;
+    #[cfg(windows)]
     if let Err(error) = crate::desktop::set_installer_capture_root(&prefs.capture_root) {
         log_event("settings.installer_hint_failed", &error.to_string());
     }

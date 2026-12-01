@@ -1,0 +1,29 @@
+_source_dir="$(realpath -- ../..)"
+pkgname=pyxsis
+pkgver=$(node -p 'require(process.argv[1]).version' "$_source_dir/package.json")
+pkgrel=1
+pkgdesc='Local screenshots and annotation'
+arch=(x86_64)
+url='https://github.com/OrionAISystems/Pyxsis'
+license=(MIT)
+depends=(glibc gcc-libs webkit2gtk-4.1 libayatana-appindicator xdg-desktop-portal-kde wl-clipboard xdg-utils)
+makedepends=(rustup nodejs npm)
+# Keep Cargo's LTO profile. GCC LTO objects in ring cannot link with rust-lld.
+options=(!lto !debug)
+
+build() {
+    cd "$_source_dir"
+    npm ci --no-audit --no-fund
+    npm run build
+    cargo +stable build --release --locked --workspace --features tauri/custom-protocol
+}
+
+package() {
+    cd "$_source_dir"
+    install -Dm755 "target/release/pyxsis" "$pkgdir/usr/bin/pyxsis"
+    install -Dm755 target/release/pyxsis-cli "$pkgdir/usr/bin/pyxsis-cli"
+    install -Dm644 src-tauri/linux/com.orionaisystems.pyxsis.desktop "$pkgdir/usr/share/applications/com.orionaisystems.pyxsis.desktop"
+    install -Dm644 src-tauri/icons/icon.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/com.orionaisystems.pyxsis.png"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/pyxsis/LICENSE"
+    install -Dm644 THIRD_PARTY_NOTICES.md "$pkgdir/usr/share/licenses/pyxsis/THIRD_PARTY_NOTICES.md"
+}

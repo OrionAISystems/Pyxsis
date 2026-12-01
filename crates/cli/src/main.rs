@@ -2,13 +2,14 @@ use anyhow::{bail, Result};
 use clap::{Args, Parser, Subcommand};
 use pyxsis_core::{annotation, desktop, recording, store, Region};
 use std::path::PathBuf;
+#[cfg(windows)]
 mod installer_path;
 
 #[derive(Parser)]
 #[command(
     name = "pyxsis-cli",
     version,
-    about = "Local Windows capture for people and agents. All command results are JSON."
+    about = "Local capture for people and agents. All command results are JSON."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -17,6 +18,7 @@ struct Cli {
 #[derive(Subcommand)]
 enum Commands {
     /// Installer-only maintenance of user PATH and an existing startup registration.
+    #[cfg(windows)]
     #[command(hide = true)]
     InstallerPath {
         #[arg(long)]
@@ -106,6 +108,7 @@ fn run() -> Result<serde_json::Value> {
     desktop::init_dpi();
     let cli = Cli::parse();
     Ok(match cli.command {
+        #[cfg(windows)]
         Commands::InstallerPath { remove } => {
             installer_path::update(remove)?;
             let gui = std::env::current_exe()?
@@ -116,6 +119,9 @@ fn run() -> Result<serde_json::Value> {
             serde_json::json!({"ok":true})
         }
         Commands::Targets => {
+            #[cfg(target_os = "linux")]
+            bail!("Wayland targets are selected by the desktop portal. Use capture --select.");
+            #[cfg(windows)]
             serde_json::json!({"monitors":desktop::monitors(),"windows":desktop::windows(),"coordinate_space":"physical_desktop_pixels","window_capture":"visible_pixels"})
         }
         Commands::Capture {
@@ -129,7 +135,12 @@ fn run() -> Result<serde_json::Value> {
             {
                 bail!("--select cannot be combined with target arguments");
             }
-            if select {
+            if select
+                || cfg!(target_os = "linux")
+                    && target.monitor.is_none()
+                    && target.window.is_none()
+                    && target.region.is_none()
+            {
                 match desktop::select_screenshot(output, clipboard)? {
                     Some(artifact) => serde_json::to_value(artifact)?,
                     None => serde_json::json!({"cancelled":true}),
@@ -164,6 +175,7 @@ fn run() -> Result<serde_json::Value> {
                 {
                     bail!("--select cannot be combined with target arguments");
                 }
+                recording::check_supported()?;
                 let region = if select {
                     match desktop::select_region()? {
                         Some(r) => r,

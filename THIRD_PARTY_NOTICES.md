@@ -22,6 +22,7 @@ Pyxsis is MIT licensed. Dependencies retain their own licenses. This inventory i
 | arbitrary | 1.5.0 | MIT OR Apache-2.0 | [source](https://crates.io/crates/arbitrary/1.5.0) |
 | arrayref | 0.3.9 | BSD-2-Clause | [source](https://crates.io/crates/arrayref/0.3.9) |
 | arrayvec | 0.7.8 | MIT OR Apache-2.0 | [source](https://crates.io/crates/arrayvec/0.7.8) |
+| ashpd | 0.13.13 | MIT | [source](https://crates.io/crates/ashpd/0.13.13) |
 | async-broadcast | 0.7.2 | MIT OR Apache-2.0 | [source](https://crates.io/crates/async-broadcast/0.7.2) |
 | async-channel | 2.5.0 | Apache-2.0 OR MIT | [source](https://crates.io/crates/async-channel/2.5.0) |
 | async-executor | 1.14.0 | Apache-2.0 OR MIT | [source](https://crates.io/crates/async-executor/1.14.0) |

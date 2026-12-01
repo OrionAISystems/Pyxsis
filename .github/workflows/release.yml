@@ -3,12 +3,18 @@ on:
   push:
     tags: ['v*']
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  linux:
+    uses: ./.github/workflows/linux-package.yml
+
   windows:
+    needs: linux
+    permissions:
+      contents: write
     runs-on: windows-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -36,6 +42,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
           cargo clippy --workspace --all-targets --locked -- -D warnings
           if ($LASTEXITCODE -ne 0) { throw 'Clippy failed' }
+      - name: Download the verified Arch package
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: pyxsis-arch-x86_64
+          path: target/public-release
+
+      - name: Check the Arch package for this tag
+        shell: bash
+        working-directory: target/public-release
+        run: |
+          package="pyxsis-${GITHUB_REF_NAME#v}-1-x86_64.pkg.tar.zst"
+          sha256sum --strict --check "$package.sha256"
+
       - name: Build signed installer
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -62,3 +81,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }
           node scripts/verify-release.mjs --public
           if ($LASTEXITCODE -ne 0) { throw 'Public updater verification failed' }
+
+      - name: Verify the public Arch package
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          package="pyxsis-${GITHUB_REF_NAME#v}-1-x86_64.pkg.tar.zst"
+          curl --fail --location --silent --show-error --retry 3 \
+            --remote-name "https://github.com/OrionAISystems/Pyxsis/releases/download/$GITHUB_REF_NAME/$package" \
+            --remote-name "https://github.com/OrionAISystems/Pyxsis/releases/download/$GITHUB_REF_NAME/$package.sha256"
+          sha256sum --strict --check "$package.sha256"

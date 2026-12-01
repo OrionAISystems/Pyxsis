@@ -3,7 +3,6 @@ use pyxsis_core::{annotation, desktop, recording, store};
 use serde::Serialize;
 use std::{
     io::Read,
-    path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
         Mutex,
@@ -14,7 +13,11 @@ use tauri::{
     tray::TrayIconBuilder,
     Emitter, Manager,
 };
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+#[cfg(windows)]
+use {
+    std::path::PathBuf,
+    tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState},
+};
 
 #[derive(Default)]
 struct AppState {
@@ -31,10 +34,12 @@ struct Snapshot {
     recording: Option<recording::Session>,
     shortcut_error: Option<String>,
     start_with_windows: bool,
+    wayland: bool,
 }
 fn error(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
+#[cfg(windows)]
 fn worker() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(error)?;
     let adjacent = exe.parent().unwrap().join("pyxsis-cli.exe");
@@ -46,8 +51,12 @@ fn worker() -> Result<PathBuf, String> {
 #[tauri::command]
 fn snapshot(app: tauri::AppHandle) -> Result<Snapshot, String> {
     Ok(Snapshot {
+        #[cfg(windows)]
         start_with_windows: pyxsis_core::startup::enabled(&std::env::current_exe().map_err(error)?)
             .map_err(error)?,
+        #[cfg(target_os = "linux")]
+        start_with_windows: false,
+        wayland: cfg!(target_os = "linux"),
         preferences: store::preferences().map_err(error)?,
         history: store::history().map_err(error)?,
         recording: recording::status().map_err(error)?,
@@ -69,7 +78,12 @@ async fn capture(app: tauri::AppHandle, kind: String) -> Result<serde_json::Valu
         state.selecting.store(false, Ordering::SeqCst);
         return Err("An update is being installed".into());
     }
-    if let Some(window) = app.get_webview_window("main") {
+    let window = app.get_webview_window("main");
+    let restore_window = cfg!(target_os = "linux")
+        && window
+            .as_ref()
+            .is_some_and(|window| window.is_visible().unwrap_or(false));
+    if let Some(window) = &window {
         let _ = window.hide();
     }
     let result =
@@ -81,15 +95,27 @@ async fn capture(app: tauri::AppHandle, kind: String) -> Result<serde_json::Valu
                     None => Ok(serde_json::json!({"cancelled":true})),
                 }
             } else if kind == "recording" {
-                let region = match desktop::select_region().map_err(error)? {
-                    Some(region) => region,
-                    None => return Ok(serde_json::json!({"cancelled":true})),
-                };
-                serde_json::to_value(
-                    recording::start(&worker()?, region, None, prefs.fps, prefs.system_audio, 300)
+                #[cfg(target_os = "linux")]
+                return Err(recording::UNAVAILABLE.into());
+                #[cfg(windows)]
+                {
+                    let region = match desktop::select_region().map_err(error)? {
+                        Some(region) => region,
+                        None => return Ok(serde_json::json!({"cancelled":true})),
+                    };
+                    serde_json::to_value(
+                        recording::start(
+                            &worker()?,
+                            region,
+                            None,
+                            prefs.fps,
+                            prefs.system_audio,
+                            300,
+                        )
                         .map_err(error)?,
-                )
-                .map_err(error)
+                    )
+                    .map_err(error)
+                }
             } else {
                 Err("Unknown capture kind".into())
             }
@@ -101,8 +127,8 @@ async fn capture(app: tauri::AppHandle, kind: String) -> Result<serde_json::Valu
         .selecting
         .store(false, Ordering::SeqCst);
     let _ = app.emit("capture-changed", &result);
-    if result.is_err() {
-        if let Some(window) = app.get_webview_window("main") {
+    if result.is_err() || restore_window {
+        if let Some(window) = window {
             let _ = window.show();
             let _ = window.set_focus();
         }
@@ -115,6 +141,7 @@ async fn stop_recording() -> Result<recording::Session, String> {
         .await
         .map_err(error)?
 }
+#[cfg(windows)]
 fn install_shortcuts(app: &tauri::AppHandle, prefs: &store::Preferences) -> Result<(), String> {
     let screenshot: Shortcut = prefs.screenshot_shortcut.parse().map_err(error)?;
     let recording: Shortcut = prefs.recording_shortcut.parse().map_err(error)?;
@@ -129,6 +156,7 @@ fn install_shortcuts(app: &tauri::AppHandle, prefs: &store::Preferences) -> Resu
     Ok(())
 }
 #[tauri::command]
+#[cfg(windows)]
 fn save_preferences(app: tauri::AppHandle, preferences: store::Preferences) -> Result<(), String> {
     let state = app.state::<AppState>();
     let _guard = state.settings.lock().map_err(error)?;
@@ -149,7 +177,20 @@ fn save_preferences(app: tauri::AppHandle, preferences: store::Preferences) -> R
     Ok(())
 }
 #[tauri::command]
+#[cfg(target_os = "linux")]
+fn save_preferences(app: tauri::AppHandle, preferences: store::Preferences) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let _guard = state.settings.lock().map_err(error)?;
+    store::save_preferences(&preferences).map_err(error)
+}
+#[tauri::command]
 fn set_start_with_windows(enabled: bool) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = enabled;
+        Err("Manage startup in Plasma Autostart".into())
+    }
+    #[cfg(windows)]
     pyxsis_core::startup::set_enabled(&std::env::current_exe().map_err(error)?, enabled)
         .map_err(error)
 }
@@ -216,7 +257,13 @@ async fn copy_annotation(
     id: String,
     spec: annotation::Spec,
 ) -> Result<(), String> {
+    #[cfg(windows)]
     let owner = window.hwnd().map_err(error)?.0 as isize;
+    #[cfg(target_os = "linux")]
+    let owner = {
+        drop(window);
+        0
+    };
     tauri::async_runtime::spawn_blocking(move || {
         let artifact = screenshot_artifact(&id)?;
         annotation::render(&artifact.path, &spec)
@@ -311,6 +358,7 @@ fn dispatch(app: &tauri::AppHandle, action: &str) {
         }
     });
 }
+#[cfg(windows)]
 fn watch_recording_status(app: tauri::AppHandle) {
     std::thread::spawn(move || {
         let mut previous = None;
@@ -371,9 +419,14 @@ fn watch_recording_status(app: tauri::AppHandle) {
 }
 fn main() {
     desktop::init_dpi();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .manage(AppState::default())
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            #[cfg(target_os = "linux")]
+            if args.iter().any(|arg| arg == "--screenshot") {
+                dispatch(app, "screenshot");
+                return;
+            }
             if args.iter().any(|a| a == "--background") {
                 return;
             }
@@ -381,25 +434,26 @@ fn main() {
                 let _ = window.show();
                 let _ = window.set_focus();
             }
-        }))
-        .plugin(
-            tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, shortcut, event| {
-                    if event.state != ShortcutState::Pressed {
-                        return;
+        }));
+    #[cfg(windows)]
+    let builder = builder.plugin(
+        tauri_plugin_global_shortcut::Builder::new()
+            .with_handler(|app, shortcut, event| {
+                if event.state != ShortcutState::Pressed {
+                    return;
+                }
+                if let Ok(prefs) = store::preferences() {
+                    if prefs.screenshot_shortcut.parse::<Shortcut>().ok().as_ref() == Some(shortcut)
+                    {
+                        dispatch(app, "screenshot");
+                    } else {
+                        dispatch(app, "recording");
                     }
-                    if let Ok(prefs) = store::preferences() {
-                        if prefs.screenshot_shortcut.parse::<Shortcut>().ok().as_ref()
-                            == Some(shortcut)
-                        {
-                            dispatch(app, "screenshot");
-                        } else {
-                            dispatch(app, "recording");
-                        }
-                    }
-                })
-                .build(),
-        )
+                }
+            })
+            .build(),
+    );
+    builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             snapshot,
@@ -418,10 +472,13 @@ fn main() {
             end_update
         ])
         .setup(|app| {
-            let prefs = store::preferences()?;
-            if let Err(message) = install_shortcuts(app.handle(), &prefs) {
-                store::log_event("shortcuts.unavailable", &message);
-                *app.state::<AppState>().shortcut_error.lock().unwrap() = Some(message);
+            #[cfg(windows)]
+            {
+                let prefs = store::preferences()?;
+                if let Err(message) = install_shortcuts(app.handle(), &prefs) {
+                    store::log_event("shortcuts.unavailable", &message);
+                    *app.state::<AppState>().shortcut_error.lock().unwrap() = Some(message);
+                }
             }
             let capture =
                 MenuItem::with_id(app, "screenshot", "Take screenshot", true, None::<&str>)?;
@@ -429,7 +486,7 @@ fn main() {
                 app,
                 "recording",
                 "Record / stop recording",
-                true,
+                cfg!(windows),
                 None::<&str>,
             )?;
             let show = MenuItem::with_id(app, "show", "Open Pyxsis", true, None::<&str>)?;
@@ -500,8 +557,14 @@ fn main() {
                     _ => {}
                 })
                 .build(app)?;
+            #[cfg(windows)]
             watch_recording_status(app.handle().clone());
-            let hidden = std::env::args().any(|a| a == "--background");
+            let screenshot =
+                cfg!(target_os = "linux") && std::env::args().any(|a| a == "--screenshot");
+            if screenshot {
+                dispatch(app.handle(), "screenshot");
+            }
+            let hidden = screenshot || std::env::args().any(|a| a == "--background");
             if !hidden {
                 if let Some(window) = app.get_webview_window("main") {
                     window.show()?;

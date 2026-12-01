@@ -1,4 +1,5 @@
 //! Opt-in installer QA, confined to an explicitly created TEMP installation.
+#![cfg(windows)]
 use pyxsis_core::{desktop, store};
 use std::{
     path::PathBuf,

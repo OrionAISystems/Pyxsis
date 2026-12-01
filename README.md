@@ -2,6 +2,8 @@
 
 Lightweight, local-first Windows screenshots and recordings for people and agents. Part of the Orion AI Systems ecosystem. Built from a fresh Rust capture core with a small Tauri interface; SharpShot is a behavioral reference, not a translated codebase.
 
+For the OrionOS Arch Workstation profile, see [the Plasma Wayland build and feature coverage](docs/linux.md).
+
 ## Install and capture
 
 Download the x64 Windows installer from [Releases](https://github.com/OrionAISystems/Pyxsis/releases). Windows 10/11 with WebView2 is required. The installer installs per-user, normally under `%LOCALAPPDATA%\Pyxsis`, and offers a separate capture-folder chooser. Remembered temporary installer QA locations are ignored as installation defaults. The default capture root is your **Windows Pictures known folder**, including redirected/OneDrive Pictures locations:

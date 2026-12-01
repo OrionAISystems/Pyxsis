@@ -65,6 +65,10 @@ fn session_path() -> PathBuf {
 fn stop_path(id: &str) -> PathBuf {
     store::data_dir().join(format!("stop-{id}"))
 }
+
+pub fn check_supported() -> Result<()> {
+    Ok(())
+}
 pub fn status() -> Result<Option<Session>> {
     if !session_path().exists() {
         return Ok(None);
